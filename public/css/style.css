@@ -747,3 +747,61 @@ body.resource-viewer-open {
 .footer-resource-link:hover {
   text-decoration: underline;
 }
+
+/* Official NAICTS footer social links */
+.footer-socials {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 24px;
+  width: 100%;
+  margin-top: -18px;
+}
+
+.footer-socials a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  color: #d9e5f5;
+  transition: color .2s ease, background .2s ease, transform .2s ease;
+}
+
+.footer-socials img {
+  display: block;
+  width: 19px;
+  height: 19px;
+  object-fit: contain;
+  filter: brightness(0) invert(1);
+}
+
+.footer-socials a:hover {
+  background: rgba(255,255,255,.12);
+  transform: translateY(-3px);
+  color: #fff;
+}
+
+.footer-socials a:focus-visible {
+  outline: 2px solid #8bbcff;
+  outline-offset: 4px;
+}
+
+@media (max-width: 850px) {
+  .footer-socials {
+    margin-top: -10px;
+    gap: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .footer-socials a {
+    transition: none;
+  }
+
+  .footer-socials a:hover {
+    transform: none;
+  }
+}
