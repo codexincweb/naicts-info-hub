@@ -1,4 +1,4 @@
-const VERSION = 'naicts-infohub-v4';
+const VERSION = 'naicts-infohub-v5';
 const STATIC_CACHE = `${VERSION}-static`;
 const PAGE_CACHE = `${VERSION}-pages`;
 const API_CACHE = `${VERSION}-public-api`;
@@ -171,12 +171,29 @@ self.addEventListener('push', event => {
         ? data.url
         : '/';
 
+    let image = '';
+
+    try {
+      const imageUrl = new URL(data.image);
+      if (
+        imageUrl.protocol === 'https:' &&
+        imageUrl.hostname &&
+        !imageUrl.username &&
+        !imageUrl.password
+      ) {
+        image = imageUrl.href;
+      }
+    } catch {
+      // Continue without an article image.
+    }
+
     await self.registration.showNotification(
       data.title || 'NAICTS INFOHUB',
       {
         body: data.body || 'There is a new update.',
         icon: '/assets/naicts-logo.jpg',
         badge: '/assets/naicts-logo.jpg',
+        ...(image ? { image } : {}),
         tag: data.tag || 'naicts-infohub',
         data: { url: target },
         renotify: false

@@ -124,11 +124,37 @@ async function notifySubscribers(kind, notification) {
       ? notification.url
       : '/';
 
+  const imageInput = typeof notification.image === 'string'
+    ? notification.image.trim()
+    : '';
+
+  let safeImage = '';
+
+  try {
+    const parsedImage = new URL(imageInput);
+    if (
+      parsedImage.protocol === 'https:' &&
+      parsedImage.hostname &&
+      !parsedImage.username &&
+      !parsedImage.password &&
+      imageInput.length <= 2048
+    ) {
+      safeImage = parsedImage.href;
+    }
+  } catch {
+    // Ignore invalid notification images.
+  }
+
+  const cleanBody = String(
+    notification.body || 'There is a new update.'
+  ).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+
   const payload = JSON.stringify({
     title: String(notification.title || 'NAICTS INFOHUB').slice(0, 100),
-    body: String(notification.body || 'There is a new update.').slice(0, 180),
+    body: cleanBody.slice(0, 180),
     url: safeUrl,
-    tag: `naicts-${kind}`
+    tag: `naicts-${kind}`,
+    ...(safeImage ? { image: safeImage } : {})
   });
 
   let sent = 0;

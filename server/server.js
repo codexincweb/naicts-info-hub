@@ -420,9 +420,10 @@ app.post('/api/admin/posts', auth, staff, async (req,res) => {
   const r = await query(`INSERT INTO posts(title,slug,excerpt,content,category,cover_image,author,status,featured,published_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,CASE WHEN $8='published' THEN NOW() ELSE NULL END) RETURNING *`, [title,slug,excerpt,cleanContent(content),category,cover_image,author||req.user.name,status,Boolean(featured)]);
   if (status === 'published') {
     push.notifySubscribers('posts', {
-      title: 'New NAICTS publication',
-      body: title,
-      url: '/updates.html'
+      title: r.rows[0].title,
+      body: r.rows[0].excerpt || 'A new article has been published on NAICTS InfoHub.',
+      image: r.rows[0].cover_image,
+      url: `/posts/${encodeURIComponent(r.rows[0].slug)}`
     }).catch(error => console.error('Post notification failed:', error.message));
   }
   res.status(201).json(r.rows[0]);
@@ -434,9 +435,10 @@ app.put('/api/admin/posts/:id', auth, staff, async (req,res) => {
   const r=await query(`UPDATE posts SET title=$1,slug=$2,excerpt=$3,content=$4,category=$5,cover_image=$6,author=$7,status=$8,featured=$9,published_at=$10,updated_at=NOW() WHERE id=$11 RETURNING *`,[b.title||p.title,slug,b.excerpt??p.excerpt,cleanContent(b.content ?? p.content),b.category||p.category,b.cover_image??p.cover_image,b.author||p.author,status,Boolean(b.featured),published,p.id]);
   if (p.status !== 'published' && status === 'published') {
     push.notifySubscribers('posts', {
-      title: 'New NAICTS publication',
-      body: r.rows[0].title,
-      url: '/updates.html'
+      title: r.rows[0].title,
+      body: r.rows[0].excerpt || 'A new article has been published on NAICTS InfoHub.',
+      image: r.rows[0].cover_image,
+      url: `/posts/${encodeURIComponent(r.rows[0].slug)}`
     }).catch(error => console.error('Post notification failed:', error.message));
   }
   res.json(r.rows[0]);
@@ -446,8 +448,9 @@ app.delete('/api/admin/posts/:id',auth,staff,requireDeletePermission,async(req,r
 app.get('/api/admin/events', auth, staff, async(req,res)=>{const r=await query('SELECT * FROM events ORDER BY date ASC');res.json(r.rows);});
 app.post('/api/admin/events', auth, staff, async(req,res)=>{const b=req.body||{};if(!b.title||!b.date)return res.status(400).json({error:'Title and date are required'});let slug=slugify(b.title);const e=await query('SELECT id FROM events WHERE slug=$1',[slug]);if(e.rowCount)slug+='-'+Date.now();const r=await query('INSERT INTO events(title,slug,description,date,time,venue,image) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',[b.title,slug,b.description||'',b.date,b.time||'',b.venue||'',b.image||'']);
 push.notifySubscribers('events', {
-  title: 'New NAICTS event',
-  body: b.title,
+  title: r.rows[0].title,
+  body: r.rows[0].description || 'A new event has been announced on NAICTS InfoHub.',
+  image: r.rows[0].image,
   url: '/events.html'
 }).catch(error => console.error('Event notification failed:', error.message));
 res.status(201).json(r.rows[0]);});
