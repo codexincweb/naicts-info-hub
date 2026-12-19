@@ -10,6 +10,7 @@ const multer = require('multer');
 const cloudinary = require('cloudinary').v2;
 const { query, migrate } = require('./db');
 const push = require('./push');
+const sanitizeHtml = require('sanitize-html');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -105,7 +106,31 @@ function requireDeletePermission(req, res, next) {
   }
   next();
 }
-function cleanContent(value) { return String(value || '').trim(); }
+function cleanContent(value) {
+  return sanitizeHtml(String(value || '').trim(), {
+    allowedTags: [
+      ...sanitizeHtml.defaults.allowedTags,
+      'h1',
+      'h2',
+      'img'
+    ],
+    allowedAttributes: {
+      ...sanitizeHtml.defaults.allowedAttributes,
+      a: ['href', 'name', 'target', 'rel'],
+      img: ['src', 'alt', 'title', 'width', 'height', 'loading']
+    },
+    allowedSchemes: ['http', 'https', 'mailto'],
+    allowedSchemesByTag: {
+      img: ['https']
+    },
+    transformTags: {
+      a: sanitizeHtml.simpleTransform('a', {
+        target: '_blank',
+        rel: 'noopener noreferrer'
+      })
+    }
+  });
+}
 
 app.get('/api/health', async (req, res) => { try { await query('SELECT 1'); res.json({ ok: true, name: 'NAICTS INFOHUB', database: 'postgresql', media: hasCloudinary ? 'cloudinary' : 'not_configured', time: now() }); } catch { res.status(503).json({ ok: false, error: 'Database unavailable' }); } });
 
@@ -232,6 +257,141 @@ app.post('/api/public/push/unsubscribe', pushLimiter, async (req, res) => {
 
     console.error('Unable to remove push subscription:', error.message);
     res.status(500).json({ error: 'Unable to update notification subscription.' });
+  }
+});
+
+
+app.get('/posts/:slug', async (req, res) => {
+  try {
+    const result = await query(
+      "SELECT * FROM posts WHERE slug=$1 AND status='published'",
+      [req.params.slug]
+    );
+
+    if (!result.rowCount) {
+      return res.status(404).send(
+        '<!doctype html><html lang="en"><head><meta charset="UTF-8"><title>Article not found | NAICTS INFOHUB</title></head><body><h1>Article not found</h1><p>This article may have been removed or is not published.</p><a href="/">Return to NAICTS INFOHUB</a></body></html>'
+      );
+    }
+
+    const post = result.rows[0];
+    const siteUrl = 'https://www.naictsinfohub.com.ng';
+    const canonical = siteUrl + '/posts/' + encodeURIComponent(post.slug);
+
+    const escapeHtml = value => String(value ?? '').replace(/[&<>'"]/g, char => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      "'": '&#39;',
+      '"': '&quot;'
+    }[char]));
+
+    const plainText = value => String(value || '')
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/&amp;/g, '&')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const description = (plainText(post.excerpt) || plainText(post.content) || 'Official NAICTS information and updates.')
+      .slice(0, 200);
+
+    let image = siteUrl + '/assets/naicts-logo.jpg';
+    try {
+      const candidate = new URL(post.cover_image || '');
+      if (candidate.protocol === 'https:') image = candidate.href;
+    } catch {}
+
+    const title = String(post.title || 'NAICTS INFOHUB');
+    const author = String(post.author || 'NAICTS INFOHUB');
+    const category = String(post.category || 'Update');
+    const date = new Date(post.published_at || post.created_at);
+    const displayDate = Number.isNaN(date.getTime())
+      ? ''
+      : date.toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric' });
+
+    const articleBody = cleanContent(post.content);
+
+    res.type('html').send(`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#001f54">
+<title>${escapeHtml(title)} | NAICTS INFOHUB</title>
+<meta name="description" content="${escapeHtml(description)}">
+<link rel="canonical" href="${escapeHtml(canonical)}">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="NAICTS INFOHUB">
+<meta property="og:title" content="${escapeHtml(title)}">
+<meta property="og:description" content="${escapeHtml(description)}">
+<meta property="og:image" content="${escapeHtml(image)}">
+<meta property="og:image:secure_url" content="${escapeHtml(image)}">
+<meta property="og:image:alt" content="${escapeHtml(title)}">
+<meta property="og:url" content="${escapeHtml(canonical)}">
+<meta property="article:author" content="${escapeHtml(author)}">
+<meta property="article:section" content="${escapeHtml(category)}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${escapeHtml(title)}">
+<meta name="twitter:description" content="${escapeHtml(description)}">
+<meta name="twitter:image" content="${escapeHtml(image)}">
+<link rel="stylesheet" href="/css/style.css">
+<style>
+.article-page{max-width:900px;margin:45px auto;padding:0 20px 60px}
+.article-page h1{font-size:clamp(34px,6vw,58px);line-height:1.12;letter-spacing:-.04em;margin:15px 0}
+.article-cover{width:100%;max-height:520px;object-fit:cover;border-radius:20px;margin:25px 0}
+.article-body{font-size:17px;line-height:1.85;color:#35445b;overflow-wrap:anywhere}
+.article-body h1,.article-body h2,.article-body h3{line-height:1.3;margin:28px 0 12px}
+.article-body p{margin:0 0 18px}
+.article-body img{max-width:100%;height:auto;border-radius:14px}
+.article-body a{color:#0756ad;text-decoration:underline}
+.article-body blockquote{border-left:4px solid #0756ad;padding:12px 20px;margin:22px 0;background:#f3f6fb}
+.article-body ul,.article-body ol{padding-left:28px;margin:15px 0}
+.article-share{display:inline-flex;margin-top:25px}
+.article-brand{display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit}
+.article-brand img{width:48px;height:48px;object-fit:contain;border-radius:10px}
+.article-meta{display:flex;gap:18px;flex-wrap:wrap;color:#65738a}
+@media(max-width:600px){.article-page{margin:25px auto}.article-body{font-size:16px}}
+</style>
+</head>
+<body>
+<header class="topbar">
+<a class="brand article-brand" href="/">
+<img src="/assets/naicts-logo.jpg" alt="NAICTS">
+<span><b>NAICTS INFOHUB</b><small>Information • Announcements • Updates</small></span>
+</a>
+<nav id="nav">
+<a href="/">Home</a>
+<a href="/updates.html">Updates</a>
+<a href="/announcements.html">Announcements</a>
+<a href="/pro.html">PRO Desk</a>
+<a href="/events.html">Events</a>
+<a href="/about.html">About</a>
+</nav>
+</header>
+<main class="article-page">
+<a class="back" href="/updates.html">← Back to publications</a>
+<span class="eyebrow">${escapeHtml(category)}</span>
+<h1>${escapeHtml(title)}</h1>
+<div class="article-meta">
+<span>${escapeHtml(author)}</span>
+<span>${escapeHtml(displayDate)}</span>
+</div>
+<img class="article-cover" src="${escapeHtml(image)}" alt="${escapeHtml(title)}">
+<article class="article-body">${articleBody}</article>
+<a class="btn article-share" target="_blank" rel="noopener noreferrer"
+href="https://wa.me/?text=${encodeURIComponent(title + ' — ' + canonical)}">Share on WhatsApp</a>
+</main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  fetch('/api/public/posts/' + encodeURIComponent(${JSON.stringify(post.slug)}), {headers:{Accept:'application/json'}}).catch(() => {});
+});
+</script>
+</body>
+</html>`);
+  } catch (error) {
+    console.error('Unable to render article:', error.message);
+    res.status(500).send('Unable to load this article right now.');
   }
 });
 

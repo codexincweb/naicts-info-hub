@@ -48,7 +48,7 @@ function card(p) {
   return `
     <article
       class="card"
-      onclick="location.href='${currentPage}?post=${encodeURIComponent(p.slug)}'"
+      onclick="location.href='/posts/${encodeURIComponent(p.slug)}'"
       style="cursor:pointer"
     >
 

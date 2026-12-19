@@ -167,7 +167,7 @@ function renderUpdates(posts) {
   list.innerHTML = updates.map(post => `
     <article
       class="card"
-      onclick="location.href='/updates.html?post=${encodeURIComponent(post.slug)}'"
+      onclick="location.href='/posts/${encodeURIComponent(post.slug)}'"
     >
 
       <span class="tag">
