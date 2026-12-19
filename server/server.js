@@ -31,6 +31,10 @@ app.get('/admin/dashboard.html', adminPageAuth, staff, (req, res) => {
 });
 
 app.use(express.static(PUBLIC));
+app.get('/favicon.ico', (req, res) => {
+  res.type('image/jpeg');
+  res.sendFile(path.join(PUBLIC, 'assets/naicts-logo.jpg'));
+});
 
 const hasCloudinary = Boolean(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET);
 if (hasCloudinary) cloudinary.config({ cloud_name: process.env.CLOUDINARY_CLOUD_NAME, api_key: process.env.CLOUDINARY_API_KEY, api_secret: process.env.CLOUDINARY_API_SECRET });
