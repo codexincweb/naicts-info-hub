@@ -136,6 +136,22 @@ function cleanContent(value) {
   });
 }
 
+function notificationExcerpt(excerpt, content) {
+  const text = String(excerpt || content || '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;|&#160;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;|&#34;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return text.slice(0, 180) ||
+    'A new article has been published on NAICTS InfoHub.';
+}
+
 app.get('/api/health', async (req, res) => { try { await query('SELECT 1'); res.json({ ok: true, name: 'NAICTS INFOHUB', database: 'postgresql', media: hasCloudinary ? 'cloudinary' : 'not_configured', time: now() }); } catch { res.status(503).json({ ok: false, error: 'Database unavailable' }); } });
 
 const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many login attempts. Please try again later.' } });
@@ -421,7 +437,7 @@ app.post('/api/admin/posts', auth, staff, async (req,res) => {
   if (status === 'published') {
     push.notifySubscribers('posts', {
       title: r.rows[0].title,
-      body: r.rows[0].excerpt || 'A new article has been published on NAICTS InfoHub.',
+      body: notificationExcerpt(r.rows[0].excerpt, r.rows[0].content),
       image: r.rows[0].cover_image,
       url: `/posts/${encodeURIComponent(r.rows[0].slug)}`
     }).catch(error => console.error('Post notification failed:', error.message));
@@ -436,7 +452,7 @@ app.put('/api/admin/posts/:id', auth, staff, async (req,res) => {
   if (p.status !== 'published' && status === 'published') {
     push.notifySubscribers('posts', {
       title: r.rows[0].title,
-      body: r.rows[0].excerpt || 'A new article has been published on NAICTS InfoHub.',
+      body: notificationExcerpt(r.rows[0].excerpt, r.rows[0].content),
       image: r.rows[0].cover_image,
       url: `/posts/${encodeURIComponent(r.rows[0].slug)}`
     }).catch(error => console.error('Post notification failed:', error.message));

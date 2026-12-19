@@ -166,7 +166,7 @@ async function notifySubscribers(kind, notification) {
         await webpush.sendNotification(
           row.subscription,
           payload,
-          { TTL: 3600, urgency: 'normal' }
+          { TTL: 3600, urgency: 'high' }
         );
 
         return true;

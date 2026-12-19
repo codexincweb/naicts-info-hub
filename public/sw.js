@@ -1,4 +1,4 @@
-const VERSION = 'naicts-infohub-v5';
+const VERSION = 'naicts-infohub-v6';
 const STATIC_CACHE = `${VERSION}-static`;
 const PAGE_CACHE = `${VERSION}-pages`;
 const API_CACHE = `${VERSION}-public-api`;
@@ -196,6 +196,8 @@ self.addEventListener('push', event => {
         ...(image ? { image } : {}),
         tag: data.tag || 'naicts-infohub',
         data: { url: target },
+        silent: false,
+        vibrate: [200, 100, 200],
         renotify: false
       }
     );
