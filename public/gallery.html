@@ -74,11 +74,26 @@
 
   </div>
 
-  <div id="gallery" class="gallery-grid">
-    <div class="empty">
-      Loading gallery…
-    </div>
-  </div>
+  <div id="gallery" class="gallery-grid gallery-loading" aria-busy="true">
+  <article class="gallery-skeleton-card" aria-hidden="true">
+    <div class="gallery-skeleton-image"></div>
+    <span class="skeleton-line tag"></span>
+    <span class="skeleton-line title"></span>
+    <span class="skeleton-line long text"></span>
+  </article>
+  <article class="gallery-skeleton-card" aria-hidden="true">
+    <div class="gallery-skeleton-image"></div>
+    <span class="skeleton-line tag"></span>
+    <span class="skeleton-line title"></span>
+    <span class="skeleton-line long text"></span>
+  </article>
+  <article class="gallery-skeleton-card" aria-hidden="true">
+    <div class="gallery-skeleton-image"></div>
+    <span class="skeleton-line tag"></span>
+    <span class="skeleton-line title"></span>
+    <span class="skeleton-line long text"></span>
+  </article>
+</div>
 
 </section>
 
@@ -134,38 +149,110 @@
 </footer>
 
 <script>
-
 window.addEventListener('load', () => {
-
   setTimeout(() => {
     document.getElementById('loader')?.classList.add('hide');
   }, 650);
-
 });
 
 document.getElementById('menu')?.addEventListener('click', () => {
-
   document.getElementById('nav')?.classList.toggle('open');
-
 });
 
-async function loadGallery() {
 
+let galleryItems = [];
+let visibleGalleryCount = 12;
+
+function escapeHtml(value) {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+function safeGalleryImage(value) {
+  try {
+    const url = new URL(value, window.location.origin);
+    return ['https:', 'http:'].includes(url.protocol) ? url.href : '';
+  } catch {
+    return '';
+  }
+}
+
+function renderGallery() {
+  const container = document.getElementById('gallery');
+  const visibleItems = galleryItems.slice(0, visibleGalleryCount);
+
+  container.classList.remove('gallery-loading');
+  container.setAttribute('aria-busy', 'false');
+  container.innerHTML = visibleItems.map(item => {
+    const image = safeGalleryImage(item.image);
+    return `
+      <article class="gallery-card">
+        <div class="gallery-image-frame">
+          <img
+            src="${escapeHtml(image)}"
+            alt="${escapeHtml(item.title || 'NAICTS gallery photo')}"
+            loading="lazy"
+            decoding="async"
+          >
+        </div>
+        <div class="gallery-info">
+          <span class="tag">${escapeHtml(item.category || 'General')}</span>
+          <h3>${escapeHtml(item.title)}</h3>
+          ${item.description ? `<p>${escapeHtml(item.description)}</p>` : ''}
+          <a class="gallery-view-link" href="/gallery-view.html?id=${encodeURIComponent(item.id)}">View →</a>
+        </div>
+      </article>
+    `;
+  }).join('');
+
+  container.querySelectorAll('.gallery-card img').forEach(image => {
+    image.addEventListener('error', () => {
+      image.alt = 'Image could not be loaded';
+      image.removeAttribute('src');
+    }, { once: true });
+  });
+
+  let button = document.getElementById('gallerySeeMore');
+
+  if (!button) {
+    button = document.createElement('button');
+    button.id = 'gallerySeeMore';
+    button.className = 'gallery-see-more';
+    button.type = 'button';
+    button.textContent = 'See more photos';
+
+    button.addEventListener('click', () => {
+      visibleGalleryCount += 12;
+      renderGallery();
+    });
+
+    container.insertAdjacentElement('afterend', button);
+  }
+
+  button.hidden = visibleGalleryCount >= galleryItems.length;
+}
+
+async function loadGallery() {
   const container = document.getElementById('gallery');
 
   try {
-
-    const response =
-      await fetch('/api/public/gallery');
+    const response = await fetch('/api/public/gallery');
 
     if (!response.ok) {
       throw new Error('Unable to load gallery');
     }
 
     const items = await response.json();
+    galleryItems = Array.isArray(items) ? items : [];
+    visibleGalleryCount = 12;
 
-    if (!items.length) {
-
+    if (!galleryItems.length) {
+      container.classList.remove('gallery-loading');
+      container.setAttribute('aria-busy', 'false');
       container.innerHTML = `
         <div class="empty">
           <strong>No gallery photos yet.</strong>
@@ -173,70 +260,24 @@ async function loadGallery() {
           Official NAICTS photos will appear here.
         </div>
       `;
-
       return;
     }
 
-    container.innerHTML = items.map(item => `
-
-      <article class="gallery-card">
-
-        <img
-          src="${escapeHtml(item.image)}"
-          alt="${escapeHtml(item.title)}"
-          loading="lazy"
-          style="width:100%;height:auto;max-height:none;object-fit:contain;display:block;border-radius:14px;"
-        >
-
-        <div class="gallery-info">
-
-          <span class="tag">
-            ${escapeHtml(item.category)}
-          </span>
-
-          <h3>
-            ${escapeHtml(item.title)}
-          </h3>
-
-          ${
-            item.description
-              ? `<p>${escapeHtml(item.description)}</p>`
-              : ''
-          }
-
-        </div>
-
-      </article>
-
-    `).join('');
-
+    renderGallery();
   } catch (error) {
-
+    container.classList.remove('gallery-loading');
+    container.setAttribute('aria-busy', 'false');
     container.innerHTML = `
       <div class="empty">
-        Unable to load the gallery right now.
+        Unable to load the gallery right now. Please try again later.
       </div>
     `;
 
     console.error(error);
-
   }
-
-}
-
-function escapeHtml(value) {
-
-  return String(value || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-
 }
 
 loadGallery();
-
 </script>
 
 

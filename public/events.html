@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="/css/style.css">
 </head>
 
-<body>
+<body class="events-page">
 
 <div id="loader" class="loader">
   <img src="/assets/naicts-logo.jpg" alt="NAICTS">
@@ -45,30 +45,41 @@
 
 <main>
 
-<section class="page-hero">
-  <span class="eyebrow">WHAT'S NEXT</span>
-
-  <h1>
-    Upcoming <em>Events.</em>
-  </h1>
-
-  <p>
-    Stay informed about NAICTS programmes, meetings,
-    activities and other important events at FUTMINNA.
-  </p>
+<section class="events-banner">
+  <div class="events-banner-inner">
+    <span class="events-banner-label">NAICTS FUTMINNA</span>
+    <h1>Events</h1>
+  </div>
 </section>
 
 <section class="soft">
 
-  <div class="section-head">
+  <div class="section-head events-section-head">
     <div>
-      <span class="eyebrow">NAICTS CALENDAR</span>
-      <h2>Upcoming Events</h2>
+      <span class="eyebrow">STAY INFORMED</span>
+      <h2>All Events</h2>
     </div>
   </div>
 
-  <div id="events-list" class="event-grid">
-    <div class="empty">Loading events...</div>
+  <div id="events-list" class="events-list skeleton-list" aria-busy="true">
+    <div class="event-row-skeleton skeleton-card skeleton-event" aria-hidden="true">
+      <span class="skeleton-line short"></span>
+      <span class="skeleton-line title"></span>
+      <span class="skeleton-line long text"></span>
+      <span class="skeleton-line medium text"></span>
+    </div>
+    <div class="event-row-skeleton skeleton-card skeleton-event" aria-hidden="true">
+      <span class="skeleton-line short"></span>
+      <span class="skeleton-line title"></span>
+      <span class="skeleton-line long text"></span>
+      <span class="skeleton-line medium text"></span>
+    </div>
+    <div class="event-row-skeleton skeleton-card skeleton-event" aria-hidden="true">
+      <span class="skeleton-line short"></span>
+      <span class="skeleton-line title"></span>
+      <span class="skeleton-line long text"></span>
+      <span class="skeleton-line medium text"></span>
+    </div>
   </div>
 
 </section>
@@ -124,16 +135,11 @@
 
 <script>
 async function loadEvents() {
-
   const container = document.getElementById('events-list');
 
   try {
-
     const response = await fetch('/api/public/events');
-
-    if (!response.ok) {
-      throw new Error('Unable to load events');
-    }
+    if (!response.ok) throw new Error('Unable to load events');
 
     const events = await response.json();
 
@@ -147,76 +153,69 @@ async function loadEvents() {
     }
 
     container.innerHTML = events.map(event => {
-
-      const date = event.date
-        ? new Date(event.date).toLocaleDateString(
-            'en-NG',
-            {
-              weekday: 'long',
-              day: 'numeric',
-              month: 'long',
-              year: 'numeric'
-            }
-          )
-        : 'Date to be announced';
+      const d = event.date ? new Date(event.date) : null;
+      const valid = d && !Number.isNaN(d.getTime());
+      const day = valid ? d.toLocaleDateString('en-NG', {day:'2-digit'}) : '';
+      const month = valid ? d.toLocaleDateString('en-NG', {month:'short'}) : '';
+      const year = valid ? d.toLocaleDateString('en-NG', {year:'numeric'}) : '';
+      const weekday = valid ? d.toLocaleDateString('en-NG', {weekday:'long'}) : 'Date to be announced';
+      const slug = encodeURIComponent(event.slug || '');
 
       return `
-        <article class="event">
+        <a class="event-row" href="/events/${slug}" aria-label="View details for ${escapeHtml(event.title || 'NAICTS Event')}">
+          <div class="event-date ${valid ? '' : 'event-date-upcoming'}">
+            ${valid ? `
+              <span class="event-date-day">${escapeHtml(day)}</span>
+              <span class="event-date-month">${escapeHtml(month)}</span>
+              <span class="event-date-year">${escapeHtml(year)}</span>
+            ` : '<span class="event-date-upcoming-label">UPCOMING</span>'}
+          </div>
 
-    ${
-      event.image
-        ? `
-          <img
-            src="${escapeHtml(event.image)}"
-            alt="${escapeHtml(event.title || 'NAICTS Event')}"
-            style="width:100%;height:auto;max-height:none;object-fit:contain;border-radius:14px;margin-bottom:16px;display:block;"
-          >
-        `
-        : ''
-    }
+          <div class="event-image-wrap">
+            ${event.image
+              ? `<img class="event-image" src="${escapeHtml(event.image)}" alt="${escapeHtml(event.title || 'NAICTS Event')}" loading="lazy">`
+              : '<div class="event-image-placeholder"><span>NAICTS</span></div>'}
+          </div>
 
-    <div class="date">
-      ${date}
-    </div>
-          <h3>
-            ${escapeHtml(event.title || 'NAICTS Event')}
-          </h3>
-
-          ${
-            event.time
-              ? `<p><strong>Time:</strong> ${escapeHtml(event.time)}</p>`
-              : ''
-          }
-
-          ${
-            event.venue
-              ? `<p><strong>Venue:</strong> ${escapeHtml(event.venue)}</p>`
-              : ''
-          }
-
-          ${
-            event.description
-              ? `<p>${escapeHtml(event.description)}</p>`
-              : ''
-          }
-
-        </article>
+          <div class="event-content">
+            <span class="event-weekday">${escapeHtml(weekday)}</span>
+            <h3>${escapeHtml(event.title || 'NAICTS Event')}</h3>
+            <div class="event-meta">
+              ${event.time ? `<span><strong>Time</strong>${escapeHtml(event.time)}</span>` : ''}
+              ${event.venue ? `<span><strong>Venue</strong>${escapeHtml(event.venue)}</span>` : ''}
+            </div>
+            ${event.description ? `<p class="event-description">${escapeHtml(event.description)}</p>` : ''}
+          </div>
+        </a>
       `;
-
     }).join('');
 
   } catch (error) {
-
     container.innerHTML = `
       <div class="empty">
         Unable to load events right now.
         Please try again later.
       </div>
     `;
-
   }
 }
 
+const eventsList = document.getElementById('events-list');
+
+if (eventsList) {
+  const eventsListSkeletonObserver = new MutationObserver(() => {
+    if (!eventsList.querySelector('.skeleton-card')) {
+      eventsList.setAttribute('aria-busy', 'false');
+      eventsList.classList.remove('skeleton-list');
+      eventsListSkeletonObserver.disconnect();
+    }
+  });
+
+  eventsListSkeletonObserver.observe(eventsList, {
+    childList: true,
+    subtree: true
+  });
+}
 
 function escapeHtml(value) {
 

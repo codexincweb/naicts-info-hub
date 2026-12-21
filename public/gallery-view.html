@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <title>View Photo | NAICTS INFOHUB</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      background: #fff;
+      color: #172033;
+      font-family: Arial, sans-serif;
+    }
+    .page {
+      width: 100%;
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+    .back {
+      display: inline-block;
+      margin-bottom: 24px;
+      color: #123f78;
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    h1 {
+      margin: 0 0 10px;
+      font-size: 22px;
+    }
+    .description {
+      margin: 0 0 20px;
+      color: #586579;
+      line-height: 1.6;
+    }
+    .photo {
+      display: block;
+      width: auto;
+      height: auto;
+      max-width: 100%;
+      margin: 0 auto;
+    }
+    .message {
+      padding: 24px 0;
+      color: #586579;
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <a class="back" href="/gallery.html">← Back to Gallery</a>
+    <h1 id="title">Loading photo…</h1>
+    <p id="description" class="description"></p>
+    <div id="message" class="message" aria-live="polite"></div>
+    <img id="photo" class="photo" alt="" hidden>
+  </main>
+
+  <script>
+    const title = document.getElementById('title');
+    const description = document.getElementById('description');
+    const message = document.getElementById('message');
+    const photo = document.getElementById('photo');
+
+    async function loadPhoto() {
+      const id = new URLSearchParams(window.location.search).get('id');
+
+      if (!id || !/^\d+$/.test(id)) {
+        title.textContent = 'Photo not found';
+        message.textContent = 'This photo link is invalid.';
+        return;
+      }
+
+      try {
+        const response = await fetch('/api/public/gallery');
+
+        if (!response.ok) throw new Error('Gallery unavailable');
+
+        const items = await response.json();
+        const item = items.find(photo => String(photo.id) === id);
+
+        if (!item || !item.image) {
+          title.textContent = 'Photo not found';
+          message.textContent = 'This photo may have been removed.';
+          return;
+        }
+
+        const imageUrl = new URL(item.image, window.location.origin);
+
+        if (!['https:', 'http:'].includes(imageUrl.protocol)) {
+          throw new Error('Invalid image URL');
+        }
+
+        title.textContent = item.title || 'NAICTS Gallery Photo';
+        description.textContent = item.description || '';
+        photo.alt = item.title || 'NAICTS gallery photo';
+        photo.onload = () => {
+          photo.hidden = false;
+          message.textContent = '';
+        };
+        photo.onerror = () => {
+          message.textContent = 'Unable to display this photo.';
+        };
+        photo.src = imageUrl.href;
+      } catch (error) {
+        title.textContent = 'Unable to load photo';
+        message.textContent = 'Please try again later.';
+      }
+    }
+
+    loadPhoto();
+  </script>
+</body>
+</html>

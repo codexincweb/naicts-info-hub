@@ -97,6 +97,7 @@ async function migrate() {
       image TEXT NOT NULL DEFAULT '',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    ALTER TABLE events ALTER COLUMN date DROP NOT NULL;
     CREATE TABLE IF NOT EXISTS gallery (
       id BIGSERIAL PRIMARY KEY,
       title TEXT NOT NULL,

@@ -968,203 +968,99 @@ window.deletePost = async id => {
 ========================= */
 
 async function events() {
-
-  const data = await api('/api/admin/events');
-
-  $('#view').innerHTML = `
-
+  const data = await api("/api/admin/events");
+  $("#view").innerHTML = `
     <div class="panel">
-
       <div class="toolbar">
-
-        <div>
-          <h2 style="margin:0">Events</h2>
-          <small>
-            Manage upcoming NAICTS events.
-          </small>
-        </div>
-
-        <button onclick="newEvent()">
-          + New Event
-        </button>
-
+        <div><h2 style="margin:0">Events</h2><small>Manage upcoming NAICTS events.</small></div>
+        <button onclick="newEvent()">+ New Event</button>
       </div>
-
       <table class="table">
-
-        <thead>
-          <tr>
-            <th>Event</th>
-            <th>Date</th>
-            <th>Venue</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-
+        <thead><tr><th>Event</th><th>Date</th><th>Venue</th><th>Actions</th></tr></thead>
         <tbody>
-
           ${data.map(event => `
-
             <tr>
-
+              <td><b>${esc(event.title)}</b></td>
+              <td>${event.date ? esc(String(event.date).slice(0, 10)) : "UPCOMING"}</td>
+              <td>${esc(event.venue || "")}</td>
               <td>
-                <b>${esc(event.title)}</b>
+                <button onclick="editEvent(${Number(event.id)})">Edit</button>
+                <button class="danger" onclick="delEvent(${Number(event.id)})">Delete</button>
               </td>
-
-              <td>
-                ${esc(event.date)}
-              </td>
-
-              <td>
-                ${esc(event.venue)}
-              </td>
-
-              <td>
-
-                <button
-                  class="danger"
-                  onclick="delEvent(${event.id})"
-                >
-                  Delete
-                </button>
-
-              </td>
-
             </tr>
-
-          `).join('')}
-
+          `).join("")}
         </tbody>
-
       </table>
-
     </div>
   `;
 }
 
-window.newEvent = () => {
+window.editEvent = async id => {
+  try {
+    const data = await api("/api/admin/events");
+    const event = data.find(item => String(item.id) === String(id));
+    if (!event) return alert("Event not found.");
+    window.newEvent(event);
+  } catch (error) {
+    alert(error.message);
+  }
+};
 
-  const modal = document.createElement('div');
-
-  modal.className = 'modal';
+window.newEvent = (existing = null) => {
+  const modal = document.createElement("div");
+  modal.className = "modal";
+  let imageUrl = existing?.image || "";
+  const value = name => esc(existing?.[name] ?? "");
+  const dateValue = existing?.date ? String(existing.date).slice(0, 10) : "";
 
   modal.innerHTML = `
-
     <div class="modal-card">
-
-      <h2>New Event</h2>
-
+      <h2>${existing ? "Edit Event" : "New Event"}</h2>
       <form id="eventForm">
-
-        <input
-          name="title"
-          placeholder="Event title"
-          required
-        >
-
-        <input
-          name="date"
-          type="date"
-          required
-        >
-
-        <input
-          name="time"
-          placeholder="Time"
-        >
-
-        <input
-          name="venue"
-          placeholder="Venue"
-        >
-
-        <textarea
-          name="description"
-          placeholder="Event description"
-        ></textarea>
-
+        <input name="title" placeholder="Event title" value="${value("title")}" required>
+        <label>
+          <b>Event date</b>
+          <input name="date" type="date" value="${esc(dateValue)}">
+          <small style="display:block;margin-top:6px;color:#68778d">Leave blank if the date is not confirmed. It will appear as UPCOMING.</small>
+        </label>
+        <input name="time" placeholder="Time" value="${value("time")}">
+        <input name="venue" placeholder="Venue" value="${value("venue")}">
+        <textarea name="description" placeholder="Event description">${value("description")}</textarea>
         <label>
           <b>Event Image</b>
-
-          <input
-            id="eventImage"
-            name="image"
-            type="file"
-            accept="image/jpeg,image/png,image/webp,image/gif"
-          >
-
-          <small style="display:block;margin-top:6px;color:#68778d">
-            Select an image directly from your phone.
-            Maximum size: 5MB.
-          </small>
+          <input id="eventImage" name="image" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
+          <small style="display:block;margin-top:6px;color:#68778d">Select an image from your phone. Maximum size: 5MB. Leave empty to keep the current image.</small>
         </label>
-
-        <div
-          id="eventUploadStatus"
-          style="margin-top:8px;color:#68778d"
-        ></div>
-
+        <div id="eventUploadStatus" style="margin-top:8px;color:#68778d">${existing?.image ? "Current event image will be kept unless you select a replacement." : ""}</div>
         <div class="modal-actions">
-
-          <button
-            type="button"
-            class="secondary"
-            onclick="this.closest('.modal').remove()"
-          >
-            Cancel
-          </button>
-
-          <button type="submit">
-            Save Event
-          </button>
-
+          <button type="button" class="secondary" onclick="this.closest('.modal').remove()">Cancel</button>
+          <button type="submit">${existing ? "Save Changes" : "Save Event"}</button>
         </div>
-
       </form>
-
     </div>
   `;
 
   document.body.appendChild(modal);
 
-  $('#eventForm').onsubmit = async e => {
-
+  $("#eventForm").onsubmit = async e => {
     e.preventDefault();
-
     const form = e.target;
     const button = form.querySelector('button[type="submit"]');
-    const status = $('#eventUploadStatus');
-    const imageFile = $('#eventImage')?.files?.[0];
-
+    const status = $("#eventUploadStatus");
+    const imageFile = $("#eventImage")?.files?.[0];
     button.disabled = true;
 
     try {
-
-      let imageUrl = '';
-
-      /* Upload event image to Cloudinary */
-
       if (imageFile) {
-
-        status.textContent = 'Uploading image...';
-
+        status.textContent = "Uploading image...";
         const uploadForm = new FormData();
-
-        uploadForm.append('image', imageFile);
-
-        const uploaded = await api('/api/admin/upload', {
-          method: 'POST',
-          body: uploadForm
-        });
-
+        uploadForm.append("image", imageFile);
+        const uploaded = await api("/api/admin/upload", { method: "POST", body: uploadForm });
         imageUrl = uploaded.url;
-
-        status.textContent = 'Image uploaded successfully.';
+        status.textContent = "Image uploaded successfully.";
       }
 
-      /* Save event */
-
-      const data = {
+      const payload = {
         title: form.elements.title.value.trim(),
         date: form.elements.date.value,
         time: form.elements.time.value.trim(),
@@ -1173,35 +1069,23 @@ window.newEvent = () => {
         image: imageUrl
       };
 
-      button.textContent = 'Saving Event...';
-
-      await api('/api/admin/events', {
-        method: 'POST',
-
-        headers: {
-          'Content-Type': 'application/json'
-        },
-
-        body: JSON.stringify(data)
+      button.textContent = existing ? "Saving Changes..." : "Saving Event...";
+      await api(existing ? "/api/admin/events/" + existing.id : "/api/admin/events", {
+        method: existing ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
       });
 
       modal.remove();
-
       await events();
-
     } catch (error) {
-
       alert(error.message);
-
       button.disabled = false;
-      button.textContent = 'Save Event';
-
-      if (status) {
-        status.textContent = '';
-      }
+      button.textContent = existing ? "Save Changes" : "Save Event";
+      if (status && !imageFile) status.textContent = "";
     }
   };
-};     
+};
 
 window.delEvent = async id => {
 
@@ -1475,13 +1359,23 @@ async function gallery() {
                         : ''
                     }
 
-                    <button
-                      class="danger gallery-delete-btn"
-                      type="button"
-                      data-gallery-id="${item.id}"
-                    >
-                      Delete
-                    </button>
+                    <div class="gallery-admin-actions">
+                      <button
+                        class="secondary gallery-edit-btn"
+                        type="button"
+                        data-gallery-id="${item.id}"
+                      >
+                        Edit
+                      </button>
+
+                      <button
+                        class="danger gallery-delete-btn"
+                        type="button"
+                        data-gallery-id="${item.id}"
+                      >
+                        Delete
+                      </button>
+                    </div>
 
                   </div>
 
@@ -1512,6 +1406,14 @@ async function gallery() {
     };
   }
 
+  document.querySelectorAll('.gallery-edit-btn').forEach(button => {
+    button.onclick = function(e) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      window.editGalleryItem(button.dataset.galleryId);
+    };
+  });
+
   document.querySelectorAll('.gallery-delete-btn').forEach(button => {
     button.onclick = function(e) {
       e.preventDefault();
@@ -1528,6 +1430,14 @@ async function gallery() {
         e.preventDefault();
         e.stopPropagation();
         window.newGalleryItem();
+        return;
+      }
+
+      const edit = e.target.closest('.gallery-edit-btn');
+      if (edit) {
+        e.preventDefault();
+        e.stopPropagation();
+        window.editGalleryItem(edit.dataset.galleryId);
         return;
       }
 
@@ -1764,6 +1674,186 @@ window.newGalleryItem = () => {
 /* =========================
    DELETE GALLERY PHOTO
 ========================= */
+
+window.editGalleryItem = async id => {
+  try {
+    const photos = await api('/api/admin/gallery');
+    const item = photos.find(photo => String(photo.id) === String(id));
+
+    if (!item) {
+      throw new Error('Gallery photo not found.');
+    }
+
+    const modal = document.createElement('div');
+    modal.className = 'modal';
+
+    const categories = ['General', 'Events', 'Activities', 'Academic', 'Leadership'];
+
+    modal.innerHTML = `
+      <div class="modal-card">
+        <h2>Edit Gallery Photo</h2>
+        <p style="color:#68778d">
+          Update the photo details or optionally choose a replacement image.
+        </p>
+
+        <form id="editGalleryForm">
+          <label>
+            <b>Photo Title</b>
+            <input name="title" value="${esc(item.title || '')}" required>
+          </label>
+
+          <br>
+
+          <label>
+            <b>Description</b>
+            <textarea name="description" style="min-height:100px">${esc(item.description || '')}</textarea>
+          </label>
+
+          <br>
+
+          <label>
+            <b>Category</b>
+            <select name="category">
+              ${categories.map(category => `
+                <option value="${category}" ${item.category === category ? 'selected' : ''}>
+                  ${category}
+                </option>
+              `).join('')}
+            </select>
+          </label>
+
+          <br>
+
+          <div>
+            <b>Current Image</b>
+            <img
+              src="${esc(item.image)}"
+              alt="${esc(item.title || 'Current gallery photo')}"
+              style="width:100%;max-height:220px;object-fit:contain;border-radius:12px;margin-top:10px"
+            >
+          </div>
+
+          <br>
+
+          <label>
+            <b>Replace Image (Optional)</b>
+            <input
+              id="editGalleryImage"
+              name="image"
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif"
+            >
+            <small style="color:#68778d">
+              JPEG, PNG, WebP or GIF. Maximum 5 MB.
+            </small>
+            <div id="editGalleryPreview" style="margin-top:12px"></div>
+          </label>
+
+          <div class="modal-actions">
+            <button
+              type="button"
+              class="secondary"
+              onclick="this.closest('.modal').remove()"
+            >Cancel</button>
+
+            <button type="submit">Save Changes</button>
+          </div>
+        </form>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+
+    const form = modal.querySelector('#editGalleryForm');
+    const imageInput = modal.querySelector('#editGalleryImage');
+    const preview = modal.querySelector('#editGalleryPreview');
+
+    imageInput.onchange = () => {
+      const file = imageInput.files?.[0];
+
+      if (!file) {
+        preview.innerHTML = '';
+        return;
+      }
+
+      if (file.size > 5 * 1024 * 1024) {
+        alert('Image must be 5 MB or smaller.');
+        imageInput.value = '';
+        preview.innerHTML = '';
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        const image = document.createElement('img');
+        image.src = reader.result;
+        image.alt = 'Replacement image preview';
+        image.style.cssText = 'width:100%;max-height:220px;object-fit:contain;border-radius:12px;border:1px solid #e4e9f0';
+        preview.replaceChildren(image);
+      };
+      reader.readAsDataURL(file);
+    };
+
+    form.onsubmit = async e => {
+      e.preventDefault();
+
+      const button = form.querySelector('button[type="submit"]');
+      const file = imageInput.files?.[0];
+
+      if (file && file.size > 5 * 1024 * 1024) {
+        alert('Image must be 5 MB or smaller.');
+        return;
+      }
+
+      button.disabled = true;
+      button.textContent = file ? 'Uploading replacement...' : 'Saving changes...';
+
+      try {
+        let image = '';
+
+        if (file) {
+          const uploadData = new FormData();
+          uploadData.append('image', file);
+
+          const uploaded = await api('/api/admin/upload', {
+            method: 'POST',
+            body: uploadData
+          });
+
+          if (!uploaded.url) {
+            throw new Error('Replacement image upload failed.');
+          }
+
+          image = uploaded.url;
+        }
+
+        button.textContent = 'Saving changes...';
+
+        await api(`/api/admin/gallery/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: form.elements.title.value.trim(),
+            description: form.elements.description.value.trim(),
+            category: form.elements.category.value,
+            image
+          })
+        });
+
+        modal.remove();
+        await gallery();
+
+      } catch (error) {
+        alert(error.message || 'Unable to update gallery photo.');
+        button.disabled = false;
+        button.textContent = 'Save Changes';
+      }
+    };
+
+  } catch (error) {
+    alert(error.message || 'Unable to load gallery photo.');
+  }
+};
 
 window.deleteGalleryItem = async id => {
 

@@ -75,13 +75,29 @@
 
     </div>
 
-    <div id="pro-list" class="grid">
-
-      <div class="empty">
-        Loading PRO communications…
-      </div>
-
-    </div>
+    <div id="pro-list" class="grid skeleton-list" aria-busy="true">
+        <div class="skeleton-card" aria-hidden="true">
+          <span class="skeleton-line tag"></span>
+          <span class="skeleton-line title"></span>
+          <span class="skeleton-line long text"></span>
+          <span class="skeleton-line medium text"></span>
+          <span class="skeleton-line meta"></span>
+        </div>
+        <div class="skeleton-card" aria-hidden="true">
+          <span class="skeleton-line tag"></span>
+          <span class="skeleton-line title"></span>
+          <span class="skeleton-line long text"></span>
+          <span class="skeleton-line medium text"></span>
+          <span class="skeleton-line meta"></span>
+        </div>
+        <div class="skeleton-card" aria-hidden="true">
+          <span class="skeleton-line tag"></span>
+          <span class="skeleton-line title"></span>
+          <span class="skeleton-line long text"></span>
+          <span class="skeleton-line medium text"></span>
+          <span class="skeleton-line meta"></span>
+        </div>
+</div>
 
   </section>
 
@@ -330,6 +346,23 @@ async function loadPost(slug) {
     `;
 
   }
+}
+
+const proList = document.getElementById('pro-list');
+
+if (proList) {
+  const proListSkeletonObserver = new MutationObserver(() => {
+    if (!proList.querySelector('.skeleton-card')) {
+      proList.setAttribute('aria-busy', 'false');
+      proList.classList.remove('skeleton-list');
+      proListSkeletonObserver.disconnect();
+    }
+  });
+
+  proListSkeletonObserver.observe(proList, {
+    childList: true,
+    subtree: true
+  });
 }
 
 const postParam =

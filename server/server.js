@@ -415,6 +415,131 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 });
 
+
+app.get('/events/:slug', async (req, res) => {
+  try {
+    const result = await query(
+      'SELECT * FROM events WHERE slug=$1',
+      [req.params.slug]
+    );
+
+    if (!result.rowCount) {
+      return res.status(404).send(
+        '<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Event not found | NAICTS INFOHUB</title></head><body><h1>Event not found</h1><p>This event may have been removed.</p><a href="/events.html">Return to Events</a></body></html>'
+      );
+    }
+
+    const event = result.rows[0];
+    const siteUrl = 'https://www.naictsinfohub.com.ng';
+    const canonical = siteUrl + '/events/' + encodeURIComponent(event.slug);
+
+    const escapeHtml = value => String(value ?? '').replace(/[&<>'"]/g, char => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      "'": '&#39;',
+      '"': '&quot;'
+    }[char]));
+
+    const title = String(event.title || 'NAICTS Event');
+    const description = String(event.description || 'Official NAICTS event information and announcements.')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 200);
+
+    let image = '';
+    try {
+      const candidate = new URL(event.image || '');
+      if (candidate.protocol === 'https:') image = candidate.href;
+    } catch {}
+
+    let displayDate = 'UPCOMING';
+    if (event.date) {
+      const parts = String(event.date).slice(0, 10).split('-').map(Number);
+      const date = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+      if (parts.length === 3 && !Number.isNaN(date.getTime())) {
+        displayDate = date.toLocaleDateString('en-NG', {
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric',
+          timeZone: 'UTC'
+        });
+      }
+    }
+
+    const eventDescription = escapeHtml(event.description || 'More information about this event will be announced soon.')
+      .replace(/\r\n|\r|\n/g, '<br>');
+
+    res.type('html').send(`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#001f54">
+<title>${escapeHtml(title)} | NAICTS INFOHUB</title>
+<meta name="description" content="${escapeHtml(description)}">
+<link rel="canonical" href="${escapeHtml(canonical)}">
+<meta property="og:type" content="event">
+<meta property="og:site_name" content="NAICTS INFOHUB">
+<meta property="og:title" content="${escapeHtml(title)}">
+<meta property="og:description" content="${escapeHtml(description)}">
+<meta property="og:url" content="${escapeHtml(canonical)}">
+${image ? `<meta property="og:image" content="${escapeHtml(image)}">` : ''}
+<meta name="twitter:card" content="${image ? 'summary_large_image' : 'summary'}">
+<meta name="twitter:title" content="${escapeHtml(title)}">
+<meta name="twitter:description" content="${escapeHtml(description)}">
+<link rel="stylesheet" href="/css/style.css">
+<style>
+.event-detail-page{max-width:900px;margin:42px auto;padding:0 22px 65px}
+.event-detail-back{display:inline-block;margin-bottom:24px;color:#0756ad;text-decoration:none;font-weight:700}
+.event-detail-status{display:inline-block;margin-bottom:12px;padding:7px 12px;border-radius:6px;background:#edf3fa;color:#0756ad;font-size:12px;font-weight:850;letter-spacing:.06em}
+.event-detail-page h1{margin:8px 0 22px;color:#001f54;font-size:clamp(32px,6vw,54px);line-height:1.13;letter-spacing:-.04em}
+.event-detail-meta{display:flex;flex-wrap:wrap;gap:12px 25px;margin-bottom:25px;padding:18px 0;border-top:1px solid #e6ebf2;border-bottom:1px solid #e6ebf2}
+.event-detail-meta div{display:flex;flex-direction:column;gap:5px;color:#35445b;font-size:14px}
+.event-detail-meta strong{color:#65748b;font-size:10px;letter-spacing:.08em;text-transform:uppercase}
+.event-detail-cover{display:block;width:100%;max-height:490px;object-fit:cover;border-radius:16px;margin:24px 0}
+.event-detail-description{color:#35445b;font-size:17px;line-height:1.9;overflow-wrap:anywhere}
+.event-detail-share{display:inline-flex;margin-top:28px}
+@media(max-width:600px){.event-detail-page{margin:25px auto;padding-left:18px;padding-right:18px}.event-detail-description{font-size:16px}}
+</style>
+</head>
+<body>
+<header class="topbar">
+<a class="brand article-brand" href="/">
+<img src="/assets/naicts-logo.jpg" alt="NAICTS">
+<span><b>NAICTS INFOHUB</b><small>Information • Announcements • Updates</small></span>
+</a>
+<nav id="nav">
+<a href="/">Home</a>
+<a href="/updates.html">Updates</a>
+<a href="/announcements.html">Announcements</a>
+<a href="/pro.html">PRO Desk</a>
+<a href="/events.html">Events</a>
+<a href="/about.html">About</a>
+</nav>
+</header>
+<main class="event-detail-page">
+<a class="event-detail-back" href="/events.html">← Back to Events</a>
+<div><span class="event-detail-status">${escapeHtml(displayDate)}</span></div>
+<h1>${escapeHtml(title)}</h1>
+<div class="event-detail-meta">
+${event.time ? `<div><strong>Time</strong><span>${escapeHtml(event.time)}</span></div>` : ''}
+${event.venue ? `<div><strong>Venue</strong><span>${escapeHtml(event.venue)}</span></div>` : ''}
+<div><strong>Date</strong><span>${escapeHtml(displayDate)}</span></div>
+</div>
+${image ? `<img class="event-detail-cover" src="${escapeHtml(image)}" alt="${escapeHtml(title)}">` : ''}
+<section class="event-detail-description">${eventDescription}</section>
+<a class="btn event-detail-share" target="_blank" rel="noopener noreferrer"
+href="https://wa.me/?text=${encodeURIComponent(title + ' — ' + canonical)}">Share on WhatsApp</a>
+</main>
+</body>
+</html>`);
+  } catch (error) {
+    console.error('Unable to render event:', error.message);
+    res.status(500).send('Unable to load this event right now.');
+  }
+});
+
 app.get('/api/public/posts', async (req, res) => {
   const q = String(req.query.q || '').trim(); const cat = req.query.category;
   const args = []; const where = [`status = ANY($${args.length + 1})`]; args.push(publicStatuses);
@@ -461,16 +586,77 @@ app.put('/api/admin/posts/:id', auth, staff, async (req,res) => {
 });
 app.delete('/api/admin/posts/:id',auth,staff,requireDeletePermission,async(req,res)=>{const r=await query('DELETE FROM posts WHERE id=$1',[req.params.id]);res.json({ok:r.rowCount>0});});
 
-app.get('/api/admin/events', auth, staff, async(req,res)=>{const r=await query('SELECT * FROM events ORDER BY date ASC');res.json(r.rows);});
-app.post('/api/admin/events', auth, staff, async(req,res)=>{const b=req.body||{};if(!b.title||!b.date)return res.status(400).json({error:'Title and date are required'});let slug=slugify(b.title);const e=await query('SELECT id FROM events WHERE slug=$1',[slug]);if(e.rowCount)slug+='-'+Date.now();const r=await query('INSERT INTO events(title,slug,description,date,time,venue,image) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',[b.title,slug,b.description||'',b.date,b.time||'',b.venue||'',b.image||'']);
-push.notifySubscribers('events', {
-  title: r.rows[0].title,
-  body: r.rows[0].description || 'A new event has been announced on NAICTS InfoHub.',
-  image: r.rows[0].image,
-  url: '/events.html'
-}).catch(error => console.error('Event notification failed:', error.message));
-res.status(201).json(r.rows[0]);});
-app.delete('/api/admin/events/:id', auth, staff, requireDeletePermission, async(req,res)=>{const r=await query('DELETE FROM events WHERE id=$1',[req.params.id]);res.json({ok:r.rowCount>0});});
+app.get('/api/admin/events', auth, staff, async (req, res) => {
+  const r = await query('SELECT * FROM events ORDER BY date ASC NULLS LAST, created_at DESC');
+  res.json(r.rows);
+});
+
+app.post('/api/admin/events', auth, staff, async (req, res) => {
+  const b = req.body || {};
+  if (!b.title || !String(b.title).trim()) {
+    return res.status(400).json({ error: 'Event title is required' });
+  }
+
+  const title = String(b.title).trim();
+  let slug = slugify(title);
+  const existing = await query('SELECT id FROM events WHERE slug=$1', [slug]);
+  if (existing.rowCount) slug += '-' + Date.now();
+
+  const r = await query(
+    'INSERT INTO events(title,slug,description,date,time,venue,image) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',
+    [title, slug, b.description || '', b.date || null, b.time || '', b.venue || '', b.image || '']
+  );
+
+  push.notifySubscribers('events', {
+    title: r.rows[0].title,
+    body: r.rows[0].description || 'A new event has been announced on NAICTS InfoHub.',
+    image: r.rows[0].image,
+    url: `/events/${encodeURIComponent(r.rows[0].slug)}`
+  }).catch(error => console.error('Event notification failed:', error.message));
+
+  res.status(201).json(r.rows[0]);
+});
+
+app.put('/api/admin/events/:id', auth, staff, async (req, res) => {
+  const old = await query('SELECT * FROM events WHERE id=$1', [req.params.id]);
+  if (!old.rowCount) return res.status(404).json({ error: 'Event not found' });
+
+  const p = old.rows[0];
+  const b = req.body || {};
+  const title = b.title === undefined ? p.title : String(b.title).trim();
+
+  if (!title) return res.status(400).json({ error: 'Event title is required' });
+
+  let slug = slugify(title);
+  const same = await query(
+    'SELECT id FROM events WHERE slug=$1 AND id<>$2',
+    [slug, p.id]
+  );
+  if (same.rowCount) slug += '-' + p.id;
+
+  const date = b.date === undefined ? p.date : (b.date || null);
+
+  const r = await query(
+    'UPDATE events SET title=$1, slug=$2, description=$3, date=$4, time=$5, venue=$6, image=$7 WHERE id=$8 RETURNING *',
+    [
+      title,
+      slug,
+      b.description ?? p.description,
+      date,
+      b.time ?? p.time,
+      b.venue ?? p.venue,
+      b.image ?? p.image,
+      p.id
+    ]
+  );
+
+  res.json(r.rows[0]);
+});
+
+app.delete('/api/admin/events/:id', auth, staff, requireDeletePermission, async (req, res) => {
+  const r = await query('DELETE FROM events WHERE id=$1', [req.params.id]);
+  res.json({ ok: r.rowCount > 0 });
+});
 app.get('/api/public/gallery', async (req,res) => {
   const r = await query(
     'SELECT * FROM gallery ORDER BY created_at DESC'
@@ -508,6 +694,38 @@ app.post('/api/admin/gallery', auth, staff, async (req,res) => {
   );
 
   res.status(201).json(r.rows[0]);
+});
+
+app.put('/api/admin/gallery/:id', auth, staff, async (req,res) => {
+  const b = req.body || {};
+  const title = String(b.title || '').trim();
+
+  if (!title) {
+    return res.status(400).json({ error: 'Photo title is required' });
+  }
+
+  const r = await query(
+    `UPDATE gallery
+     SET title = $1,
+         description = $2,
+         category = $3,
+         image = COALESCE(NULLIF($4, ''), image)
+     WHERE id = $5
+     RETURNING *`,
+    [
+      title,
+      b.description || '',
+      b.category || 'General',
+      b.image || '',
+      req.params.id
+    ]
+  );
+
+  if (!r.rowCount) {
+    return res.status(404).json({ error: 'Gallery photo not found' });
+  }
+
+  res.json(r.rows[0]);
 });
 
 app.delete('/api/admin/gallery/:id', auth, staff, requireDeletePermission, async (req,res) => {

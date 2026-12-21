@@ -73,13 +73,29 @@
 
     </div>
 
-    <div id="announcements-list" class="grid">
-
-      <div class="empty">
-        Loading announcements…
-      </div>
-
-    </div>
+    <div id="announcements-list" class="grid skeleton-list" aria-busy="true">
+        <div class="skeleton-card" aria-hidden="true">
+          <span class="skeleton-line tag"></span>
+          <span class="skeleton-line title"></span>
+          <span class="skeleton-line long text"></span>
+          <span class="skeleton-line medium text"></span>
+          <span class="skeleton-line meta"></span>
+        </div>
+        <div class="skeleton-card" aria-hidden="true">
+          <span class="skeleton-line tag"></span>
+          <span class="skeleton-line title"></span>
+          <span class="skeleton-line long text"></span>
+          <span class="skeleton-line medium text"></span>
+          <span class="skeleton-line meta"></span>
+        </div>
+        <div class="skeleton-card" aria-hidden="true">
+          <span class="skeleton-line tag"></span>
+          <span class="skeleton-line title"></span>
+          <span class="skeleton-line long text"></span>
+          <span class="skeleton-line medium text"></span>
+          <span class="skeleton-line meta"></span>
+        </div>
+</div>
 
   </section>
 
@@ -325,6 +341,23 @@ async function loadPost(slug) {
     `;
 
   }
+}
+
+const announcementsList = document.getElementById('announcements-list');
+
+if (announcementsList) {
+  const announcementsListSkeletonObserver = new MutationObserver(() => {
+    if (!announcementsList.querySelector('.skeleton-card')) {
+      announcementsList.setAttribute('aria-busy', 'false');
+      announcementsList.classList.remove('skeleton-list');
+      announcementsListSkeletonObserver.disconnect();
+    }
+  });
+
+  announcementsListSkeletonObserver.observe(announcementsList, {
+    childList: true,
+    subtree: true
+  });
 }
 
 const postParam =
