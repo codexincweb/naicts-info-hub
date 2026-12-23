@@ -14,10 +14,9 @@
 <body class="events-page">
 
 <div id="loader" class="loader">
-  <img src="/assets/naicts-logo.jpg" alt="NAICTS">
+  <img src="/assets/naicts-loader-logo.png" alt="NAICTS">
   <div class="loader-ring"></div>
-  <strong>NAICTS INFOHUB</strong>
-  <span>Loading events…</span>
+  <span>Loading...</span>
 </div>
 
 <header class="topbar">
@@ -160,9 +159,16 @@ async function loadEvents() {
       const year = valid ? d.toLocaleDateString('en-NG', {year:'numeric'}) : '';
       const weekday = valid ? d.toLocaleDateString('en-NG', {weekday:'long'}) : 'Date to be announced';
       const slug = encodeURIComponent(event.slug || '');
+      const description = String(event.description || '').replace(/\s+/g, ' ').trim();
+      let excerpt = description;
+      if (description.length > 170) {
+        const shortened = description.slice(0, 170);
+        const lastSpace = shortened.lastIndexOf(' ');
+        excerpt = (lastSpace > 100 ? shortened.slice(0, lastSpace) : shortened) + '…';
+      }
 
       return `
-        <a class="event-row" href="/events/${slug}" aria-label="View details for ${escapeHtml(event.title || 'NAICTS Event')}">
+        <article class="event-row">
           <div class="event-date ${valid ? '' : 'event-date-upcoming'}">
             ${valid ? `
               <span class="event-date-day">${escapeHtml(day)}</span>
@@ -184,9 +190,10 @@ async function loadEvents() {
               ${event.time ? `<span><strong>Time</strong>${escapeHtml(event.time)}</span>` : ''}
               ${event.venue ? `<span><strong>Venue</strong>${escapeHtml(event.venue)}</span>` : ''}
             </div>
-            ${event.description ? `<p class="event-description">${escapeHtml(event.description)}</p>` : ''}
+            ${excerpt ? `<p class="event-description">${escapeHtml(excerpt)}</p>` : ''}
+            <a class="event-see-more" href="/events/${slug}" aria-label="See more about ${escapeHtml(event.title || 'NAICTS Event')}">See more...</a>
           </div>
-        </a>
+        </article>
       `;
     }).join('');
 
@@ -230,15 +237,12 @@ function escapeHtml(value) {
 
 
 window.addEventListener('load', () => {
-
   setTimeout(() => {
     document
       .getElementById('loader')
       ?.classList.add('hide');
   }, 650);
-
   loadEvents();
-
 });
 
 

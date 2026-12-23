@@ -1,4 +1,4 @@
-const VERSION = 'naicts-infohub-v6';
+const VERSION = 'naicts-infohub-v7';
 const STATIC_CACHE = `${VERSION}-static`;
 const PAGE_CACHE = `${VERSION}-pages`;
 const API_CACHE = `${VERSION}-public-api`;
@@ -19,7 +19,8 @@ const CORE_FILES = [
   '/js/offline.js',
   '/js/push.js',
   '/assets/logo.svg',
-  '/assets/naicts-logo.jpg'
+  '/assets/naicts-logo.jpg',
+  '/assets/naicts-notification-badge.png'
 ];
 
 self.addEventListener('install', event => {
@@ -192,7 +193,7 @@ self.addEventListener('push', event => {
       {
         body: data.body || 'There is a new update.',
         icon: '/assets/naicts-logo.jpg',
-        badge: '/assets/naicts-logo.jpg',
+        badge: '/assets/naicts-notification-badge.png',
         ...(image ? { image } : {}),
         tag: data.tag || 'naicts-infohub',
         data: { url: target },

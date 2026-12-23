@@ -938,8 +938,9 @@ body.resource-viewer-open {
 .events-page .events-list{display:flex;flex-direction:column;gap:16px}
 .events-page .event-row{display:grid;grid-template-columns:104px 160px minmax(0,1fr);align-items:center;gap:25px;min-width:0;padding:20px;border:1px solid var(--line);border-radius:16px;background:#fff;transition:border-color .2s,box-shadow .2s,transform .2s}
 .events-page .event-row:hover{border-color:#c8d8ee;box-shadow:0 12px 32px rgba(0,31,84,.07);transform:translateY(-2px)}
-.events-page a.event-row{color:inherit;text-decoration:none}
-.events-page a.event-row:focus-visible{outline:3px solid var(--blue);outline-offset:4px}
+.events-page .event-see-more{display:inline-block;margin-top:9px;color:var(--blue);font-size:13px;font-weight:750;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+.events-page .event-see-more:hover{color:var(--navy);text-decoration-thickness:2px}
+.events-page .event-see-more:focus-visible{outline:3px solid var(--blue);outline-offset:4px;border-radius:2px}
 .events-page .event-date-upcoming-label{color:var(--blue);font-size:12px;font-weight:850;line-height:1.4;letter-spacing:.04em}
 
 .events-page .event-date{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:112px;padding:12px 8px;border-right:1px solid var(--line);text-align:center}
@@ -1495,4 +1496,127 @@ body.resource-viewer-open {
 .gallery-card .gallery-info > a.gallery-view-link:hover {
   color: #001f54 !important;
   text-decoration-color: #001f54 !important;
+}
+
+/* NAICTS LOADER — SUBTLE LOGO ANIMATION */
+.loader img {
+  animation: naicts-logo-bounce 2s ease-in-out infinite;
+  will-change: transform, filter;
+}
+
+@keyframes naicts-logo-bounce {
+  0%, 100% {
+    transform: translateY(0) scale(1);
+    filter: drop-shadow(0 10px 20px rgba(0, 31, 84, .16));
+  }
+  50% {
+    transform: translateY(-7px) scale(1.035);
+    filter: drop-shadow(0 13px 27px rgba(11, 94, 215, .28));
+  }
+}
+
+/* Keep loading motion accessible */
+@media (prefers-reduced-motion: reduce) {
+  .loader img {
+    animation: none;
+    will-change: auto;
+  }
+}
+
+/* NAICTS LOADER — CIRCULAR EMBLEM */
+.loader img {
+  width: 76px;
+  height: 76px;
+  object-fit: contain;
+  border-radius: 50%;
+  background: transparent;
+}
+
+/* NAICTS LOADER — CENTER SPINNER AROUND LOGO */
+.loader {
+  display: grid;
+  grid-template-columns: 112px;
+  grid-template-rows: 112px auto auto;
+  justify-items: center;
+  align-items: center;
+  align-content: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.loader img {
+  grid-area: 1 / 1;
+  z-index: 1;
+}
+
+.loader-ring {
+  position: relative;
+  grid-area: 1 / 1;
+}
+
+/* =========================================
+   HOMEPAGE HERO — FACULTY PHOTO BACKGROUND
+   Reversible preview
+========================================= */
+
+body:not(.events-page) .hero {
+  position: relative;
+  isolation: isolate;
+  max-width: none;
+  width: 100%;
+  margin: 0;
+  padding: 92px max(24px, calc((100% - 1202px) / 2)) 72px;
+  background-image:
+    linear-gradient(90deg, rgba(0,18,48,.88), rgba(0,31,75,.62)),
+    url('/assets/sict-faculty-background.jpeg');
+  background-size: cover;
+  background-position: center 42%;
+  background-repeat: no-repeat;
+  color: #fff;
+}
+
+body:not(.events-page) .hero-copy {
+  min-width: 0;
+}
+
+body:not(.events-page) .hero .eyebrow {
+  color: #a9c9f3;
+}
+
+body:not(.events-page) .hero h1,
+body:not(.events-page) .hero p {
+  color: #fff;
+}
+
+body:not(.events-page) .hero h1 em {
+  color: #a9c9f3;
+}
+
+body:not(.events-page) .hero p {
+  opacity: .9;
+}
+
+body:not(.events-page) .hero .btn.ghost {
+  background: rgba(255,255,255,.92);
+  color: #001f54;
+}
+
+@media(max-width:850px) {
+  body:not(.events-page) .hero {
+    padding: 55px 24px 48px;
+  }
+}
+
+/* Homepage hero panel — mobile photo visibility */
+@media(max-width:850px) {
+  .hero-panel {
+    background: linear-gradient(
+      145deg,
+      rgba(0,31,84,.68),
+      rgba(10,62,133,.62)
+    );
+    border: 1px solid rgba(255,255,255,.12);
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+  }
 }
