@@ -171,10 +171,19 @@ async function notifySubscribers(kind, notification) {
 
         return true;
       } catch (error) {
-        if (error.statusCode === 404 || error.statusCode === 410) {
+        const statusCode = Number(error.statusCode) || 0;
+        const message = String(error.message || 'Unknown push error')
+          .replace(/https?:\/\/\S+/gi, '[URL REDACTED]')
+          .slice(0, 300);
+
+        console.error('Push delivery failure:', {
+          statusCode,
+          message
+        });
+
+        if (statusCode === 404 || statusCode === 410) {
           await removeSubscription(row.endpoint);
         }
-
         throw error;
       }
     })
