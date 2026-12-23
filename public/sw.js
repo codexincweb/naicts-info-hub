@@ -193,7 +193,7 @@ self.addEventListener('push', event => {
       {
         body: data.body || 'There is a new update.',
         icon: '/assets/naicts-logo.jpg',
-        badge: '/assets/naicts-notification-badge.png',
+        badge: '/assets/naicts-logo-transparent.png',
         ...(image ? { image } : {}),
         tag: data.tag || 'naicts-infohub',
         data: { url: target },
