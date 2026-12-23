@@ -1,12 +1,22 @@
 (() => {
   'use strict';
 
+  const isIOS =
+    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+  const isStandalone =
+    window.matchMedia('(display-mode: standalone)').matches ||
+    navigator.standalone === true;
+
+  const needsIOSInstall = isIOS && !isStandalone;
+
   const supported =
     'serviceWorker' in navigator &&
     'PushManager' in window &&
     'Notification' in window;
 
-  if (!supported) return;
+  if (!supported && !needsIOSInstall) return;
 
   const encodeKey = value => {
     const padding = '='.repeat((4 - value.length % 4) % 4);
@@ -32,15 +42,19 @@
   };
 
   async function initialise() {
-    const configResponse = await fetch('/api/public/push/config', {
-      cache: 'no-store'
-    });
+    let config = null;
 
-    if (!configResponse.ok) return;
+    if (!needsIOSInstall) {
+      const configResponse = await fetch('/api/public/push/config', {
+        cache: 'no-store'
+      });
 
-    const config = await configResponse.json();
+      if (!configResponse.ok) return;
 
-    if (!config.enabled || !config.publicKey) return;
+      config = await configResponse.json();
+
+      if (!config.enabled || !config.publicKey) return;
+    }
 
     const style = document.createElement('style');
     style.textContent = `
@@ -220,6 +234,38 @@
     });
 
     closeButton.addEventListener('click', closePanel);
+
+    if (needsIOSInstall) {
+      posts.closest('label').hidden = true;
+      events.closest('label').hidden = true;
+
+      const intro = panel.querySelector('p');
+      intro.textContent =
+        'To receive NAICTS push notifications on your iPhone, first add this website to your Home Screen:';
+
+      const steps = document.createElement('ol');
+      steps.innerHTML = `
+        <li>Open NAICTS InfoHub in Safari.</li>
+        <li>Tap the Share icon.</li>
+        <li>Choose "Add to Home Screen".</li>
+        <li>Tap "Add".</li>
+        <li>Open NAICTS InfoHub using its new Home Screen icon.</li>
+        <li>Open Manage notifications and enable notifications.</li>
+      `;
+      steps.style.paddingLeft = '22px';
+      steps.style.margin = '8px 0 12px';
+      intro.after(steps);
+
+      const note = document.createElement('p');
+      note.textContent = 'Web push notifications require iOS 16.4 or later.';
+      panel.insertBefore(note, action);
+
+      action.textContent = 'Close guide';
+      action.addEventListener('click', closePanel);
+      openPanel();
+      setStatus('Install NAICTS InfoHub first, then reopen it from your Home Screen.');
+      return;
+    }
 
     let registration;
     let subscription;
