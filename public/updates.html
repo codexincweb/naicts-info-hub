@@ -162,6 +162,14 @@ const esc = value =>
     '"': '&quot;'
   }[char]));
 
+function previewText(value) {
+  const parsed = new DOMParser().parseFromString(
+    String(value ?? ''),
+    'text/html'
+  );
+  return (parsed.body.textContent || '').replace(/\s+/g, ' ').trim();
+}
+
 const loader = document.getElementById('loader');
 
 window.addEventListener('load', () => {
@@ -199,10 +207,8 @@ function renderUpdates(posts) {
       <h3>${esc(post.title)}</h3>
 
       <p>
-        ${esc(post.excerpt || post.content)
-          .replace(/\s+/g, ' ')
-          .slice(0, 160)}
-        ${(post.excerpt || post.content).length > 160 ? '…' : ''}
+        ${esc(previewText(post.excerpt || post.content).slice(0, 160))}
+        ${previewText(post.excerpt || post.content).length > 160 ? '…' : ''}
       </p>
 
       <div class="meta">

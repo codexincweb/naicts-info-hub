@@ -10,7 +10,19 @@ const multer = require('multer');
 const cloudinary = require('cloudinary').v2;
 const { query, migrate } = require('./db');
 const push = require('./push');
+const { waitUntil } = require('@vercel/functions');
 const sanitizeHtml = require('sanitize-html');
+
+
+function schedulePushNotification(kind, notification, label) {
+  const task = push.notifySubscribers(kind, notification).catch(error => {
+    console.error(`${label} notification failed:`, error.message);
+  });
+
+  if (process.env.VERCEL) {
+    waitUntil(task);
+  }
+}
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -52,10 +64,36 @@ const upload = multer({
 
 const now = () => new Date().toISOString();
 const slugify = s => String(s).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 90);
+
+function isValidImageUrl(value) {
+  if (typeof value !== 'string' || !value.trim() || value.length > 2048) {
+    return false;
+  }
+
+  try {
+    const url = new URL(value.trim(), 'https://naictsinfohub.com.ng');
+    return ['https:', 'http:'].includes(url.protocol);
+  } catch {
+    return false;
+  }
+}
+
+function isValidDateOnly(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+
+  return date.getUTCFullYear() === year
+    && date.getUTCMonth() === month - 1
+    && date.getUTCDate() === day;
+}
 const publicStatuses = ['published'];
 function getNaictsTokenFromCookie(req) {
   const cookies = req.headers.cookie || '';
-  const match = cookies.match(/(?:^|;\\s*)naicts_token=([^;]+)/);
+  const match = cookies.match(/(?:^|;\s*)naicts_token=([^;]+)/);
   if (!match) return null;
 
   try {
@@ -457,7 +495,7 @@ app.get('/events/:slug', async (req, res) => {
     if (event.date) {
       const parts = String(event.date).slice(0, 10).split('-').map(Number);
       const date = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
-      if (parts.length === 3 && !Number.isNaN(date.getTime())) {
+      if (parts.length === 3 && isValidDateOnly(String(event.date).slice(0, 10))) {
         displayDate = date.toLocaleDateString('en-NG', {
           day: 'numeric',
           month: 'long',
@@ -546,10 +584,25 @@ app.get('/api/public/posts', async (req, res) => {
   if (q) { args.push(`%${q}%`); where.push(`(title ILIKE $${args.length} OR excerpt ILIKE $${args.length} OR content ILIKE $${args.length})`); }
   if (cat) { args.push(cat); where.push(`category = $${args.length}`); }
   const r = await query(`SELECT id,title,slug,excerpt,content,category,cover_image,author,featured,views,published_at,created_at FROM posts WHERE ${where.join(' AND ')} ORDER BY featured DESC, published_at DESC NULLS LAST`, args);
-  res.json(r.rows);
+  const posts = r.rows.map(post => ({
+    ...post,
+    content: cleanContent(post.content)
+  }));
+  res.json(posts);
 });
-app.get('/api/public/posts/:slug', async (req, res) => { const r = await query(`SELECT * FROM posts WHERE slug=$1 AND status='published'`, [req.params.slug]); if (!r.rowCount) return res.status(404).json({ error: 'Post not found' }); await query('UPDATE posts SET views=views+1 WHERE id=$1', [r.rows[0].id]); r.rows[0].views++; res.json(r.rows[0]); });
-app.get('/api/public/events', async (req, res) => { const r = await query('SELECT * FROM events ORDER BY date ASC,time ASC'); res.json(r.rows); });
+app.get('/api/public/posts/:slug', async (req, res) => {
+  const r = await query(
+    `SELECT * FROM posts WHERE slug=$1 AND status='published'`,
+    [req.params.slug]
+  );
+  if (!r.rowCount) return res.status(404).json({ error: 'Post not found' });
+
+  await query('UPDATE posts SET views=views+1 WHERE id=$1', [r.rows[0].id]);
+  r.rows[0].views++;
+  r.rows[0].content = cleanContent(r.rows[0].content);
+  res.json(r.rows[0]);
+});
+app.get('/api/public/events', async (req, res) => { const r = await query('SELECT * FROM events ORDER BY date ASC NULLS LAST, time ASC, created_at DESC'); res.json(r.rows); });
 app.get('/api/public/categories', async (req, res) => { const r = await query("SELECT category,COUNT(*)::int AS count FROM posts WHERE status='published' GROUP BY category ORDER BY count DESC"); res.json(r.rows); });
 
 app.get('/api/admin/posts', auth, staff, async (req,res) => { const r=await query('SELECT * FROM posts ORDER BY created_at DESC'); res.json(r.rows); });
@@ -557,30 +610,35 @@ app.post('/api/admin/posts', auth, staff, async (req,res) => {
   let { title, excerpt='', content, category='News', author, status='draft', featured=false, cover_image='' } = req.body || {};
   if (!title || !content) return res.status(400).json({ error: 'Title and content are required' });
   if (status === 'published' && !canPublish(req.user.role)) return res.status(403).json({ error: 'Publishing permission required' });
-  let slug = slugify(title); const exists = await query('SELECT id FROM posts WHERE slug=$1',[slug]); if (exists.rowCount) slug += '-' + Date.now();
+  let slug = slugify(title) || `post-${Date.now()}`;
+  const exists = await query('SELECT id FROM posts WHERE slug=$1',[slug]);
+  if (exists.rowCount) slug += '-' + Date.now();
   const r = await query(`INSERT INTO posts(title,slug,excerpt,content,category,cover_image,author,status,featured,published_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,CASE WHEN $8='published' THEN NOW() ELSE NULL END) RETURNING *`, [title,slug,excerpt,cleanContent(content),category,cover_image,author||req.user.name,status,Boolean(featured)]);
   if (status === 'published') {
-    push.notifySubscribers('posts', {
+    schedulePushNotification('posts', {
       title: r.rows[0].title,
       body: notificationExcerpt(r.rows[0].excerpt, r.rows[0].content),
       image: r.rows[0].cover_image,
       url: `/posts/${encodeURIComponent(r.rows[0].slug)}`
-    }).catch(error => console.error('Post notification failed:', error.message));
+    }, 'Post');
   }
   res.status(201).json(r.rows[0]);
 });
 app.put('/api/admin/posts/:id', auth, staff, async (req,res) => {
   const old = await query('SELECT * FROM posts WHERE id=$1',[req.params.id]); if(!old.rowCount) return res.status(404).json({error:'Post not found'});
-  const p=old.rows[0], b=req.body||{}; let status=b.status||p.status; if(status==='published'&&!canPublish(req.user.role)) return res.status(403).json({error:'Publishing permission required'}); let slug=slugify(b.title||p.title); const same=await query('SELECT id FROM posts WHERE slug=$1 AND id<>$2',[slug,p.id]); if(same.rowCount) slug+='-'+p.id;
+  const p=old.rows[0], b=req.body||{};
+  let status=b.status||p.status;
+  if(status==='published'&&!canPublish(req.user.role)) return res.status(403).json({error:'Publishing permission required'});
+  const slug = p.slug || `${slugify(b.title || p.title) || 'post'}-${p.id}`;
   const published=status==='published'?(p.published_at||now()):null;
-  const r=await query(`UPDATE posts SET title=$1,slug=$2,excerpt=$3,content=$4,category=$5,cover_image=$6,author=$7,status=$8,featured=$9,published_at=$10,updated_at=NOW() WHERE id=$11 RETURNING *`,[b.title||p.title,slug,b.excerpt??p.excerpt,cleanContent(b.content ?? p.content),b.category||p.category,b.cover_image??p.cover_image,b.author||p.author,status,Boolean(b.featured),published,p.id]);
+  const r=await query(`UPDATE posts SET title=$1,slug=$2,excerpt=$3,content=$4,category=$5,cover_image=$6,author=$7,status=$8,featured=$9,published_at=$10,updated_at=NOW() WHERE id=$11 RETURNING *`,[b.title||p.title,slug,b.excerpt??p.excerpt,cleanContent(b.content ?? p.content),b.category||p.category,b.cover_image??p.cover_image,b.author||p.author,status,b.featured === undefined ? Boolean(p.featured) : Boolean(b.featured),published,p.id]);
   if (p.status !== 'published' && status === 'published') {
-    push.notifySubscribers('posts', {
+    schedulePushNotification('posts', {
       title: r.rows[0].title,
       body: notificationExcerpt(r.rows[0].excerpt, r.rows[0].content),
       image: r.rows[0].cover_image,
       url: `/posts/${encodeURIComponent(r.rows[0].slug)}`
-    }).catch(error => console.error('Post notification failed:', error.message));
+    }, 'Post');
   }
   res.json(r.rows[0]);
 });
@@ -598,21 +656,27 @@ app.post('/api/admin/events', auth, staff, async (req, res) => {
   }
 
   const title = String(b.title).trim();
-  let slug = slugify(title);
+  const date = b.date || null;
+
+  if (date !== null && !isValidDateOnly(date)) {
+    return res.status(400).json({ error: 'Event date must be a valid YYYY-MM-DD date' });
+  }
+
+  let slug = slugify(title) || `event-${Date.now()}`;
   const existing = await query('SELECT id FROM events WHERE slug=$1', [slug]);
   if (existing.rowCount) slug += '-' + Date.now();
 
   const r = await query(
     'INSERT INTO events(title,slug,description,date,time,venue,image) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',
-    [title, slug, b.description || '', b.date || null, b.time || '', b.venue || '', b.image || '']
+    [title, slug, b.description || '', date, b.time || '', b.venue || '', b.image || '']
   );
 
-  push.notifySubscribers('events', {
+  schedulePushNotification('events', {
     title: r.rows[0].title,
     body: r.rows[0].description || 'A new event has been announced on NAICTS InfoHub.',
     image: r.rows[0].image,
     url: `/events/${encodeURIComponent(r.rows[0].slug)}`
-  }).catch(error => console.error('Event notification failed:', error.message));
+  }, 'Event');
 
   res.status(201).json(r.rows[0]);
 });
@@ -627,14 +691,13 @@ app.put('/api/admin/events/:id', auth, staff, async (req, res) => {
 
   if (!title) return res.status(400).json({ error: 'Event title is required' });
 
-  let slug = slugify(title);
-  const same = await query(
-    'SELECT id FROM events WHERE slug=$1 AND id<>$2',
-    [slug, p.id]
-  );
-  if (same.rowCount) slug += '-' + p.id;
+  const slug = p.slug || `${slugify(title) || 'event'}-${p.id}`;
 
   const date = b.date === undefined ? p.date : (b.date || null);
+
+  if (date !== null && !isValidDateOnly(String(date).slice(0, 10))) {
+    return res.status(400).json({ error: 'Event date must be a valid YYYY-MM-DD date' });
+  }
 
   const r = await query(
     'UPDATE events SET title=$1, slug=$2, description=$3, date=$4, time=$5, venue=$6, image=$7 WHERE id=$8 RETURNING *',
@@ -673,10 +736,22 @@ app.get('/api/admin/gallery', auth, staff, async (req,res) => {
 
 app.post('/api/admin/gallery', auth, staff, async (req,res) => {
   const b = req.body || {};
+  const title = typeof b.title === 'string' ? b.title.trim() : '';
+  const image = typeof b.image === 'string' ? b.image.trim() : '';
+  const description = typeof b.description === 'string' ? b.description : '';
+  const category = typeof b.category === 'string' && b.category.trim()
+    ? b.category.trim()
+    : 'General';
 
-  if (!b.title || !b.image) {
+  if (!title || !image) {
     return res.status(400).json({
       error: 'Title and image are required'
+    });
+  }
+
+  if (!isValidImageUrl(image)) {
+    return res.status(400).json({
+      error: 'Please provide a valid HTTP or HTTPS image URL.'
     });
   }
 
@@ -685,12 +760,7 @@ app.post('/api/admin/gallery', auth, staff, async (req,res) => {
       (title, description, image, category)
      VALUES ($1,$2,$3,$4)
      RETURNING *`,
-    [
-      b.title,
-      b.description || '',
-      b.image,
-      b.category || 'General'
-    ]
+    [title, description, image, category]
   );
 
   res.status(201).json(r.rows[0]);
@@ -698,10 +768,21 @@ app.post('/api/admin/gallery', auth, staff, async (req,res) => {
 
 app.put('/api/admin/gallery/:id', auth, staff, async (req,res) => {
   const b = req.body || {};
-  const title = String(b.title || '').trim();
+  const title = typeof b.title === 'string' ? b.title.trim() : '';
+  const description = typeof b.description === 'string' ? b.description : '';
+  const category = typeof b.category === 'string' && b.category.trim()
+    ? b.category.trim()
+    : 'General';
+  const image = typeof b.image === 'string' ? b.image.trim() : '';
 
   if (!title) {
     return res.status(400).json({ error: 'Photo title is required' });
+  }
+
+  if (image && !isValidImageUrl(image)) {
+    return res.status(400).json({
+      error: 'Please provide a valid HTTP or HTTPS image URL.'
+    });
   }
 
   const r = await query(
@@ -712,13 +793,7 @@ app.put('/api/admin/gallery/:id', auth, staff, async (req,res) => {
          image = COALESCE(NULLIF($4, ''), image)
      WHERE id = $5
      RETURNING *`,
-    [
-      title,
-      b.description || '',
-      b.category || 'General',
-      b.image || '',
-      req.params.id
-    ]
+    [title, description, category, image, req.params.id]
   );
 
   if (!r.rowCount) {
@@ -739,9 +814,33 @@ app.delete('/api/admin/gallery/:id', auth, staff, requireDeletePermission, async
   });
 });
 
-app.post('/api/admin/upload', auth, staff, upload.single('image'), async (req,res) => {
-  if (!req.file) return res.status(400).json({ error: 'Valid image required' });
-  if (!hasCloudinary) return res.status(503).json({ error: 'Media storage is not configured.' });
+app.post('/api/admin/upload', auth, staff, (req, res, next) => {
+  upload.single('image')(req, res, err => {
+    if (!err) return next();
+
+    if (err instanceof multer.MulterError) {
+      const messages = {
+        LIMIT_FILE_SIZE: 'Image exceeds the 5 MB upload limit.',
+        LIMIT_FILE_COUNT: 'Only one image can be uploaded at a time.',
+        LIMIT_UNEXPECTED_FILE: 'Unexpected upload field. Please select an image.'
+      };
+
+      return res.status(err.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({
+        error: messages[err.code] || 'Image upload was rejected.'
+      });
+    }
+
+    console.error('Image upload middleware failed:', err.message);
+    return res.status(400).json({ error: 'Unable to process the uploaded image.' });
+  });
+}, async (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ error: 'Please select a valid JPG, PNG, WEBP or GIF image.' });
+  }
+
+  if (!hasCloudinary) {
+    return res.status(503).json({ error: 'Media storage is not configured.' });
+  }
 
   try {
     const { fileTypeFromBuffer } = await import('file-type');
@@ -749,26 +848,27 @@ app.post('/api/admin/upload', auth, staff, upload.single('image'), async (req,re
     const allowedTypes = new Set(['jpg', 'png', 'webp', 'gif']);
 
     if (!detected || !allowedTypes.has(detected.ext)) {
-      return res.status(400).json({ error: 'Invalid or unsupported image file' });
+      return res.status(400).json({ error: 'Invalid or unsupported image file.' });
     }
 
-    const result = await new Promise((resolve,reject) => {
+    const result = await new Promise((resolve, reject) => {
       const stream = cloudinary.uploader.upload_stream(
         {
           folder: 'naicts-infohub',
           resource_type: 'image'
         },
-        (err,r) => err ? reject(err) : resolve(r)
+        (err, uploaded) => err ? reject(err) : resolve(uploaded)
       );
       stream.end(req.file.buffer);
     });
 
-    res.json({
+    return res.json({
       url: result.secure_url,
       public_id: result.public_id
     });
-  } catch {
-    res.status(502).json({ error: 'Image storage upload failed' });
+  } catch (err) {
+    console.error('Cloudinary image upload failed:', err.message);
+    return res.status(502).json({ error: 'Image storage upload failed. Please try again.' });
   }
 });
 app.get('/api/admin/stats',auth,staff,async(req,res)=>{const [a,b,c,d,e]=await Promise.all([query('SELECT COUNT(*)::int c FROM posts'),query("SELECT COUNT(*)::int c FROM posts WHERE status='published'"),query("SELECT COUNT(*)::int c FROM posts WHERE status<>'published'"),query('SELECT COALESCE(SUM(views),0)::bigint c FROM posts'),query('SELECT COUNT(*)::int c FROM events')]);res.json({posts:a.rows[0].c,published:b.rows[0].c,drafts:c.rows[0].c,views:d.rows[0].c,events:e.rows[0].c});});

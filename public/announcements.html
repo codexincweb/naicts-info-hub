@@ -160,6 +160,14 @@ const esc = value =>
     '"': '&quot;'
   }[char]));
 
+function previewText(value) {
+  const parsed = new DOMParser().parseFromString(
+    String(value ?? ''),
+    'text/html'
+  );
+  return (parsed.body.textContent || '').replace(/\s+/g, ' ').trim();
+}
+
 window.addEventListener('load', () => {
 
   setTimeout(() => {
@@ -220,10 +228,8 @@ async function loadAnnouncements() {
         </h3>
 
         <p>
-          ${esc(post.excerpt || post.content)
-            .replace(/\s+/g, ' ')
-            .slice(0, 170)}
-          ${(post.excerpt || post.content).length > 170 ? '…' : ''}
+          ${esc(previewText(post.excerpt || post.content).slice(0, 170))}
+          ${previewText(post.excerpt || post.content).length > 170 ? '…' : ''}
         </p>
 
         <div class="meta">

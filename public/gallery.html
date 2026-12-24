@@ -192,12 +192,14 @@ function renderGallery() {
     return `
       <article class="gallery-card">
         <div class="gallery-image-frame">
-          <img
-            src="${escapeHtml(image)}"
-            alt="${escapeHtml(item.title || 'NAICTS gallery photo')}"
-            loading="lazy"
-            decoding="async"
-          >
+          ${image ? `
+            <img
+              src="${escapeHtml(image)}"
+              alt="${escapeHtml(item.title || 'NAICTS gallery photo')}"
+              loading="lazy"
+              decoding="async"
+            >
+          ` : '<div class="gallery-image-placeholder" role="img" aria-label="Image unavailable">Image unavailable</div>'}
         </div>
         <div class="gallery-info">
           <span class="tag">${escapeHtml(item.category || 'General')}</span>

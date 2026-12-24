@@ -322,8 +322,9 @@ async function initializeApp() {
   const path = location.pathname;
   const params = new URLSearchParams(location.search);
   const postSlug = params.get('post');
+  const hashPost = location.hash.startsWith('#post/');
 
-  if (postSlug) {
+  if (postSlug || hashPost) {
     await route();
     return;
   }

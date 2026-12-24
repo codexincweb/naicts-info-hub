@@ -12,9 +12,22 @@ const esc = s =>
     '"': '&quot;'
   }[c]));
 
+const safeImageUrl = value => {
+  try {
+    const url = new URL(String(value || ''), window.location.origin);
+    return ['https:', 'http:'].includes(url.protocol) ? url.href : '';
+  } catch {
+    return '';
+  }
+};
+
 const api = async (url, options = {}) => {
+  const isUpload = url.includes('/api/admin/upload');
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 12000);
+  const timer = setTimeout(
+    () => controller.abort(),
+    isUpload ? 60000 : 12000
+  );
 
   options.signal = controller.signal;
   options.headers = {
@@ -24,13 +37,31 @@ const api = async (url, options = {}) => {
 
   try {
     const response = await fetch(url, options);
-    const data = await response.json();
+    const body = await response.text();
+
+    let data = {};
+    try {
+      data = body ? JSON.parse(body) : {};
+    } catch {
+      if (response.ok) {
+        throw new Error('The server returned an invalid response.');
+      }
+    }
 
     if (!response.ok) {
-      throw new Error(data.error || 'Request failed');
+      throw new Error(data.error || `Request failed (${response.status})`);
     }
 
     return data;
+  } catch (error) {
+    if (error.name === 'AbortError') {
+      throw new Error(
+        isUpload
+          ? 'Image upload timed out. Please check your connection and try again.'
+          : 'Request timed out. Please try again.'
+      );
+    }
+    throw error;
   } finally {
     clearTimeout(timer);
   }
@@ -1338,10 +1369,9 @@ async function gallery() {
               ${data.map(item => `
                 <article class="gallery-admin-card">
 
-                  <img
-                    src="${esc(item.image)}"
-                    alt="${esc(item.title)}"
-                  >
+                  ${safeImageUrl(item.image)
+                    ? `<img src="${esc(safeImageUrl(item.image))}" alt="${esc(item.title)}">`
+                    : '<div class="empty">Image unavailable</div>'}
 
                   <div class="gallery-admin-info">
 
@@ -1422,35 +1452,7 @@ async function gallery() {
     };
   });
 
-  // Capture fallback for dynamically rendered Gallery controls.
-  if (!window.__galleryCaptureHandlerInstalled) {
-    document.addEventListener('click', function(e) {
-      const add = e.target.closest('#addGalleryPhotoBtn');
-      if (add) {
-        e.preventDefault();
-        e.stopPropagation();
-        window.newGalleryItem();
-        return;
-      }
 
-      const edit = e.target.closest('.gallery-edit-btn');
-      if (edit) {
-        e.preventDefault();
-        e.stopPropagation();
-        window.editGalleryItem(edit.dataset.galleryId);
-        return;
-      }
-
-      const del = e.target.closest('.gallery-delete-btn');
-      if (del) {
-        e.preventDefault();
-        e.stopPropagation();
-        window.deleteGalleryItem(del.dataset.galleryId);
-      }
-    }, true);
-
-    window.__galleryCaptureHandlerInstalled = true;
-  }
 }
 
 
@@ -1726,11 +1728,13 @@ window.editGalleryItem = async id => {
 
           <div>
             <b>Current Image</b>
-            <img
-              src="${esc(item.image)}"
-              alt="${esc(item.title || 'Current gallery photo')}"
-              style="width:100%;max-height:220px;object-fit:contain;border-radius:12px;margin-top:10px"
-            >
+            ${safeImageUrl(item.image)
+              ? `<img
+                  src="${esc(safeImageUrl(item.image))}"
+                  alt="${esc(item.title || 'Current gallery photo')}"
+                  style="width:100%;max-height:220px;object-fit:contain;border-radius:12px;margin-top:10px"
+                >`
+              : '<p>Current image is unavailable.</p>'}
           </div>
 
           <br>

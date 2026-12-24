@@ -134,6 +134,15 @@
 </footer>
 
 <script>
+function safeEventImage(value) {
+  try {
+    const url = new URL(value, window.location.origin);
+    return ['https:', 'http:'].includes(url.protocol) ? url.href : '';
+  } catch {
+    return '';
+  }
+}
+
 async function loadEvents() {
   const container = document.getElementById('events-list');
 
@@ -160,6 +169,7 @@ async function loadEvents() {
       const year = valid ? d.toLocaleDateString('en-NG', {year:'numeric'}) : '';
       const weekday = valid ? d.toLocaleDateString('en-NG', {weekday:'long'}) : 'Date to be announced';
       const slug = encodeURIComponent(event.slug || '');
+      const image = safeEventImage(event.image);
       const description = String(event.description || '').replace(/\s+/g, ' ').trim();
       let excerpt = description;
       if (description.length > 170) {
@@ -179,8 +189,8 @@ async function loadEvents() {
           </div>
 
           <div class="event-image-wrap">
-            ${event.image
-              ? `<img class="event-image" src="${escapeHtml(event.image)}" alt="${escapeHtml(event.title || 'NAICTS Event')}" loading="lazy">`
+            ${image
+              ? `<img class="event-image" src="${escapeHtml(image)}" alt="${escapeHtml(event.title || 'NAICTS Event')}" loading="lazy">`
               : '<div class="event-image-placeholder"><span>NAICTS</span></div>'}
           </div>
 

@@ -7,6 +7,44 @@ const subject = process.env.VAPID_SUBJECT || '';
 
 let configured = false;
 
+const RETRYABLE_STATUS_CODES = new Set([408, 425, 429, 500, 502, 503, 504]);
+const RETRYABLE_ERROR_CODES = new Set([
+  'ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT',
+  'EAI_AGAIN', 'ENOTFOUND', 'EPIPE'
+]);
+
+function isRetryablePushError(error) {
+  const statusCode = Number(error.statusCode) || 0;
+  const code = String(error.code || '');
+  const message = String(error.message || '').toLowerCase();
+
+  return RETRYABLE_STATUS_CODES.has(statusCode) ||
+    RETRYABLE_ERROR_CODES.has(code) ||
+    (statusCode === 0 &&
+      /socket hang up|network|connection reset|timed out/.test(message));
+}
+
+async function sendNotificationWithRetry(subscription, payload) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await webpush.sendNotification(
+        subscription,
+        payload,
+        { TTL: 3600, urgency: 'high' }
+      );
+    } catch (error) {
+      if (attempt >= 2 || !isRetryablePushError(error)) throw error;
+
+      const delayMs = 500 * (2 ** attempt);
+      console.warn(
+        `Temporary push failure; retry ${attempt + 1}/2 in ${delayMs}ms.`
+      );
+      await new Promise(resolve => setTimeout(resolve, delayMs));
+    }
+  }
+}
+
+
 if (publicKey && privateKey && subject) {
   try {
     webpush.setVapidDetails(subject, publicKey, privateKey);
@@ -163,11 +201,7 @@ async function notifySubscribers(kind, notification) {
   const outcomes = await Promise.allSettled(
     result.rows.map(async row => {
       try {
-        await webpush.sendNotification(
-          row.subscription,
-          payload,
-          { TTL: 3600, urgency: 'high' }
-        );
+        await sendNotificationWithRetry(row.subscription, payload);
 
         return true;
       } catch (error) {
